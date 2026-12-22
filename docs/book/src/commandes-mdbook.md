@@ -1,3 +1,6 @@
+<div class="legion-label">Le github ou est stocké le Mdbook</div>
+
+[Github clossendiere](https://github.com/clossendiere/modelisation-3d/)
 
 <div class="legion-label">Reconstituer et mettre a jour un Mdbook</div>
 
