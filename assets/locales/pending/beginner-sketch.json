@@ -1,0 +1,38 @@
+{
+  "de": {
+    "ui.beginner_axis": "Achslinie",
+    "ui.beginner_construction": "Konstruktionslinie",
+    "ui.beginner_image": "Bild einfügen",
+    "ui.beginner_normal": "Volllinie"
+  },
+  "en": {
+    "ui.beginner_axis": "Axis line",
+    "ui.beginner_construction": "Construction line",
+    "ui.beginner_image": "Insert an image",
+    "ui.beginner_normal": "Continuous line"
+  },
+  "fr": {
+    "ui.beginner_axis": "Trait d’axe",
+    "ui.beginner_construction": "Trait de construction",
+    "ui.beginner_image": "Insérer une image",
+    "ui.beginner_normal": "Ligne continu"
+  },
+  "ja": {
+    "ui.beginner_axis": "軸線",
+    "ui.beginner_construction": "補助線",
+    "ui.beginner_image": "画像を挿入",
+    "ui.beginner_normal": "実線"
+  },
+  "ko": {
+    "ui.beginner_axis": "축선",
+    "ui.beginner_construction": "보조선",
+    "ui.beginner_image": "이미지 삽입",
+    "ui.beginner_normal": "실선"
+  },
+  "zh": {
+    "ui.beginner_axis": "轴线",
+    "ui.beginner_construction": "构造线",
+    "ui.beginner_image": "插入图像",
+    "ui.beginner_normal": "实线"
+  }
+}

@@ -408,6 +408,9 @@ pub fn folded_folder_items(app: &SolveApp, target: &Target) -> Vec<Item> {
 
 /// The menu of the Origin folder.
 pub fn origin_items(app: &SolveApp) -> Vec<Item> {
+    if app.beginner() {
+        return vec![Item::action("ui.origin", "Show/Hide", "eye").key("V")];
+    }
     let planes = ["XY", "XZ", "YZ"].iter().all(|p| !app.session.visibility.hidden_origin.iter().any(|h| h == p));
     let axes = ["X", "Y", "Z"].iter().all(|p| !app.session.visibility.hidden_origin.iter().any(|h| h == p));
     vec![
@@ -1475,8 +1478,16 @@ fn component_rows_inner(
     }
     let d = depth + 1;
     if id == 0 && !crate::render_workspace::active(app) {
+        if app.beginner() && app.session.active_sketch.is_none() {
+            let row = Row { depth: d, icon: "sketch", label: "New Sketch", ..Default::default() };
+            if draw_row(ui, ui.id().with("beginner_new_sketch"), &row).clicked {
+                app.start("sketch.create");
+            }
+        }
         doc_settings(app, ui, d);
-        named_view_rows(app, ui, d, acts);
+        if !app.beginner() {
+            named_view_rows(app, ui, d, acts);
+        }
         origin_rows(app, ui, d, acts);
         canvas_rows(app, ui, d, acts);
         point_clouds::rows(app, ui, d, acts);
@@ -1708,12 +1719,14 @@ fn doc_settings(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize) {
             app.prefs_window.open = true;
         }
     }
-    let params = format!("Parameters ({})", app.session.doc.params.len());
-    if draw_row(ui, ui.id().with("params"), &Row { depth: depth + 1, icon: "params", label: &params, ..Default::default() }).clicked {
-        if app.params.is_some() {
-            app.params = None;
-        } else {
-            app.start("parameters.change");
+    if !app.beginner() {
+        let params = format!("Parameters ({})", app.session.doc.params.len());
+        if draw_row(ui, ui.id().with("params"), &Row { depth: depth + 1, icon: "params", label: &params, ..Default::default() }).clicked {
+            if app.params.is_some() {
+                app.params = None;
+            } else {
+                app.start("parameters.change");
+            }
         }
     }
     if draw_row(ui, ui.id().with("design_properties"), &Row { depth: depth + 1, icon: "settings", label: "Design Properties", ..Default::default() })
@@ -1773,6 +1786,9 @@ fn origin_rows(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize, acts: &mut A
         return;
     }
     for (k, icon, thing) in items {
+        if app.beginner() && k != "O" {
+            continue;
+        }
         // An origin plane by the name the preferences give it; its key stays the id.
         let label = app.preferences.origin_plane_names.label(k);
         let visible = !app.session.visibility.hidden_origin.iter().any(|h| h == k);

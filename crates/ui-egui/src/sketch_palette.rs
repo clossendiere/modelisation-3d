@@ -75,11 +75,14 @@ pub fn dof_text(dof: usize, ok: bool, has_geometry: bool) -> String {
 /// 2 centerline, 3 infinite); a new sketch starts normal.
 pub fn mode(app: &SolveApp) -> u8 {
     let (m, sk) = MODE.with(Cell::get);
-    if sk.is_some() && sk == app.session.active_sketch { m } else { 0 }
+    if sk.is_some() && sk == app.session.active_sketch && usize::from(m) < line_type_count(app) { m } else { 0 }
 }
 
 /// Switch the drawing line type (with a status hint).
 pub fn set_mode(app: &mut SolveApp, m: u8) {
+    if usize::from(m) >= line_type_count(app) {
+        return;
+    }
     MODE.with(|c| c.set((m, app.session.active_sketch)));
     let hint = match m {
         1 => "Construction mode: new curves are construction geometry (X or the palette's Normal to leave)",
@@ -179,6 +182,9 @@ fn selected_linetypes(app: &SolveApp) -> [bool; 4] {
 /// Set the line type of the selected curves: 0 normal, 1 construction, 2 centerline, 3 infinite
 /// (the last two for lines).
 pub fn set_linetype(app: &mut SolveApp, kind: u8) {
+    if usize::from(kind) >= line_type_count(app) {
+        return;
+    }
     let curves = selected_curves(app);
     if curves.is_empty() {
         app.set_status("Select sketch curves first", false);
@@ -229,6 +235,10 @@ const LINE_TYPES: [(&str, &str, &str); 4] = [
     ("centerline", "centerline", "Centerline"),
     ("infinite", "infinite", "Infinite"),
 ];
+
+fn line_type_count(app: &SolveApp) -> usize {
+    if app.beginner() { 3 } else { LINE_TYPES.len() }
+}
 
 fn width(vp: egui::Rect) -> f32 {
     let t = Tokens::get();
@@ -362,6 +372,14 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     let mut start = None;
     let feature = active_feature(app);
     let has_curves = !selected_curves(app).is_empty();
+    let beginner = app.beginner();
+    let type_count = line_type_count(app);
+    let mut types = LINE_TYPES.map(|(key, icon, name)| (key, icon, app.tr_label(name)));
+    if beginner {
+        types[0].2 = app.tr("ui.beginner_normal");
+        types[1].2 = app.tr("ui.beginner_construction");
+        types[2].2 = app.tr("ui.beginner_axis");
+    }
     let selected_types = if has_curves { selected_linetypes(app) } else { std::array::from_fn(|i| mode(app) == i as u8) };
     let panel = crate::ui_kit::Panel::new(
         app.tr_label("ui.palette_sketch_options"),
@@ -432,8 +450,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 crate::ui_kit::row(ui, "Line Type", |ui| {
                     // Normal, Construction, Centerline and the Infinite line, as icons. With a
                     // selection a click converts it; without, it picks the mode new curves use.
-                    let segments = LINE_TYPES.map(|(key, icon, name)| {
-                        let name = app.tr_label(name);
+                    let segments = types.map(|(key, icon, name)| {
                         let tip = if has_curves {
                             crate::i18n::format("sketch.make_selection", &[("linetype", name)])
                         } else {
@@ -441,15 +458,15 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                         };
                         crate::ui_kit::IconSegment { key, icon, tip }
                     });
-                    let mut selected = selected_types.iter().position(|on| *on).unwrap_or(usize::MAX);
-                    if crate::ui_kit::segmented_icons(ui, &mut selected, &segments, &selected_types) {
+                    let mut selected = selected_types.iter().take(type_count).position(|on| *on).unwrap_or(usize::MAX);
+                    if crate::ui_kit::segmented_icons(ui, &mut selected, &segments[..type_count], &selected_types[..type_count]) {
                         linetype = u8::try_from(selected).ok();
                     }
                 });
                 // In words: the selection's line types (several for a mixed selection), or the
                 // mode new curves are drawn in.
                 let names: Vec<&str> =
-                    LINE_TYPES.iter().zip(selected_types).filter(|(_, on)| *on).map(|((_, _, name), _)| app.tr_label(name)).collect();
+                    types.iter().take(type_count).zip(selected_types).filter(|(_, on)| *on).map(|((_, _, name), _)| *name).collect();
                 crate::ui_kit::caption(ui, "Line Type", &names.join(", "));
                 for key in ["show_constraints", "show_dimensions", "show_points", "snap"] {
                     if let Some((_, label)) = TOGGLES.iter().find(|(k, _)| *k == key)
@@ -466,7 +483,8 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 );
                 crate::ui_kit::section(ui, "more", "ui.palette_more", false, |ui| {
                     for (key, label) in TOGGLES {
-                        if !["show_constraints", "show_dimensions", "show_points", "snap"].contains(&key)
+                        if (!beginner || key != "slice")
+                            && !["show_constraints", "show_dimensions", "show_points", "snap"].contains(&key)
                             && crate::ui_kit::checkbox_row(ui, key, label, shown(key))
                         {
                             set = Some((key.to_string(), !shown(key)));
@@ -480,18 +498,20 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 crate::scenario::publish_rect("sketch_palette:finish", button.rect);
                 crate::scenario::publish_handle("sketch_palette:finish", button.rect.center());
                 finish = button.clicked();
-                let (at, slice) = crate::ui_kit::button_pair(
-                    ui,
-                    "sketch_palette",
-                    [false, opts.slice],
-                    [
-                        crate::ui_kit::PairButton { key: "look_at", label: "ui.look_at", icon: Some("lookat") },
-                        crate::ui_kit::PairButton { key: "slice", label: "Slice", icon: None },
-                    ],
-                );
-                look = at;
-                if slice {
-                    set = Some(("slice".into(), !opts.slice));
+                if !beginner {
+                    let (at, slice) = crate::ui_kit::button_pair(
+                        ui,
+                        "sketch_palette",
+                        [false, opts.slice],
+                        [
+                            crate::ui_kit::PairButton { key: "look_at", label: "ui.look_at", icon: Some("lookat") },
+                            crate::ui_kit::PairButton { key: "slice", label: "Slice", icon: None },
+                        ],
+                    );
+                    look = at;
+                    if slice {
+                        set = Some(("slice".into(), !opts.slice));
+                    }
                 }
             }
         });

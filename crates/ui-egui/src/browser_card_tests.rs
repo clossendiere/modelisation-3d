@@ -696,3 +696,30 @@ fn browser_occurrence_clicks_fill_align_components_input() {
     h.step(&json!({"click": {"handle": &handle}})).unwrap();
     assert!(h.app.dialog.as_ref().unwrap().inputs[0].items.is_empty());
 }
+
+#[test]
+fn beginner_browser_shows_only_the_origin_point_and_starts_a_sketch() {
+    use crate::workspace::PedagogicalLevel::*;
+    let mut h = Harness::new();
+    h.app.home.open = false;
+    h.app.tree.expanded.insert("docsettings".into());
+    h.app.tree.expanded.insert("origin".into());
+    for level in [Intermediate, Advanced, Expert, Beginner] {
+        h.app.level = level;
+        h.settle();
+        let rows = drawn_rows();
+        let visible = |key: &str| rows.iter().any(|(label, ..)| label == key);
+        assert!(visible("O"));
+        assert_eq!(visible("New Sketch"), level == Beginner);
+        assert_eq!(visible("Named Views"), level != Beginner);
+        assert_eq!(rows.iter().any(|(label, ..)| label.starts_with("Parameters (")), level != Beginner);
+        for key in ["X", "Y", "Z", "XY", "XZ", "YZ"] {
+            assert_eq!(visible(key), level != Beginner, "{level:?} {key}");
+        }
+    }
+    h.step(&json!({"click":{"handle":"row:New Sketch"}})).unwrap();
+    h.settle();
+    assert!(h.app.session.active_sketch.is_some());
+    assert!(h.app.settled_cam().back().z > 0.999);
+    assert!(!drawn_rows().iter().any(|(label, ..)| label == "New Sketch"));
+}

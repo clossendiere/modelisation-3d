@@ -642,10 +642,42 @@ pub fn set_tab_shown(app: &mut crate::SolveApp, tab: &str, shown: bool) {
     }
 }
 
+/// The four teaching levels already exposed by the application bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PedagogicalLevel {
+    #[cfg_attr(target_arch = "wasm32", default)]
+    Beginner,
+    Intermediate,
+    Advanced,
+    #[cfg_attr(not(target_arch = "wasm32"), default)]
+    Expert,
+}
+
+impl crate::SolveApp {
+    pub(crate) fn beginner(&self) -> bool {
+        self.level == PedagogicalLevel::Beginner
+    }
+}
+
+/// Keep the same filter for promoted buttons, dropdowns and narrow-screen overflow.
+pub(crate) fn beginner_allows(tab: &str, panel: &str, id: &str) -> bool {
+    match (tab, panel) {
+        ("MODEL", "SKETCH") => id == "sketch.create",
+        ("MODEL", "FINISH EDITING") => id == "component.finish_edit",
+        ("SKETCH", "CONFIGURE") => false,
+        ("SKETCH", "REFERENCE") => matches!(id, "sketch.insert_dxf" | "sketch.insert_svg" | "canvas.insert"),
+        ("SKETCH", _) => id != "sketch.infinite",
+        _ => false,
+    }
+}
+
 /// Every design tab stays hidden until the person chooses to show it again.
 pub fn visible_tabs(app: &crate::SolveApp) -> Vec<&'static str> {
     if crate::render_workspace::active(app) {
         return Vec::new();
+    }
+    if app.beginner() {
+        return vec![if app.session.active_sketch.is_some() { "SKETCH" } else { "MODEL" }];
     }
     let mut tabs: Vec<_> = TABS.iter().copied().filter(|tab| tab_turned_on(app, tab)).collect();
     if app.preferences.sketch_tab_always {
