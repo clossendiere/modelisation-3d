@@ -1026,8 +1026,13 @@ fn ribbon_label_top(whole: Rect, height: f32) -> f32 {
 
 /// Ribbon headings use the translated labels, with normal word casing instead of registry caps.
 pub(crate) fn ribbon_label(app: &SolveApp, label: &str) -> String {
-    if app.beginner() && label == "REFERENCE" {
-        return app.tr("ui.insert").to_string();
+    if app.beginner() {
+        match label {
+            "INSERT" => return app.tr("ui.insert").to_string(),
+            "MEASURE" => return app.tr("ui.measure").to_string(),
+            "LAYERS" => return app.tr("ui.beginner_layers").to_string(),
+            _ => {}
+        }
     }
     let label = crate::workspace::word_cased(app.tr_label(crate::workspace::tab_label(label)));
     // Partial catalogs may already translate the word-cased name (for example "Model").
@@ -1083,12 +1088,19 @@ fn ribbon_tab_style(t: &Tokens, tab: &str, contextual: bool, active: bool, hover
 
 fn ribbon_tabs(app: &mut SolveApp, ui: &mut egui::Ui, row: Rect) {
     let t = Tokens::get();
-    let tabs = crate::workspace::visible_tabs(app);
+    // MODEL remains the internal home of New Sketch, without a visible Model tab.
+    let beginner = app.beginner() && !crate::render_workspace::active(app);
+    let mut tabs = crate::workspace::visible_tabs(app);
+    if beginner {
+        tabs.retain(|tab| *tab == "SKETCH");
+        tabs.extend(["INSERT", "MEASURE", "LAYERS"]);
+    }
     let widths: Vec<_> = tabs
         .iter()
         .map(|tab| {
-            ui.painter().layout_no_wrap(ribbon_label(app, tab), crate::fonts::semibold(crate::theme::Tokens::get().font_button), t.text).size().x
+            ui.painter().layout_no_wrap(ribbon_label(app, tab), crate::fonts::semibold(t.font_button), t.text).size().x
                 + 24.0
+                + if beginner && *tab != "SKETCH" { t.space_16 + t.space_4 } else { 0.0 }
         })
         .collect();
     // A plus after the last tab opens the toolbar's menu, so tabs can be shown or hidden without
@@ -1167,7 +1179,18 @@ fn ribbon_tabs(app: &mut SolveApp, ui: &mut egui::Ui, row: Rect) {
                     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, ribbon_label(app, tab)));
                     let style = ribbon_tab_style(&t, tab, contextual, active, response.hovered());
                     ui.painter().rect(tr, corner, style.fill, Stroke::new(1.0, style.outline), egui::StrokeKind::Inside);
-                    ribbon_text(ui, tr.center(), &ribbon_label(app, tab), t.font_button, style.ink, active || contextual);
+                    let action = beginner && tab != "SKETCH";
+                    let mut at = tr.center();
+                    if action && tab == "MEASURE" {
+                        let size = t.space_16;
+                        let icon = Rect::from_center_size(pos2(tr.left() + t.space_12 + size / 2.0, at.y), vec2(size, size));
+                        icons::paint_icon(ui.painter(), icon, "measure", 1.0);
+                        at.x += (size + t.space_4) / 2.0;
+                    } else if action {
+                        dropdown_arrow(ui.painter(), pos2(tr.right() - t.space_12, at.y), style.ink);
+                        at.x -= t.space_6;
+                    }
+                    ribbon_text(ui, at, &ribbon_label(app, tab), t.font_button, style.ink, active || contextual);
                     if ui.clip_rect().contains(tr.center()) {
                         crate::scenario::publish_target(&format!("tab:{tab}"), tr);
                         crate::scenario::publish_rect(&format!("toolbar_tab:{tab}"), tr);
@@ -1180,6 +1203,11 @@ fn ribbon_tabs(app: &mut SolveApp, ui: &mut egui::Ui, row: Rect) {
                         for alias in aliases {
                             crate::scenario::publish_handle(&format!("tab:{alias}"), tr.center());
                         }
+                    }
+                    if action {
+                        crate::beginner::action(app, ui, tab, response);
+                        x += width + 2.0;
+                        continue;
                     }
                     if response.clicked() {
                         app.ui.tab = tab.to_string();
@@ -1390,9 +1418,7 @@ pub fn toolbar(app: &mut SolveApp, ui: &mut egui::Ui) {
                     if cmds.is_empty() {
                         return None;
                     }
-                    // A single menu button opens all three insert options.
-                    let count = if panel == "REFERENCE" { 0 } else { promote };
-                    cmds.iter().take(count).copied().collect()
+                    cmds.iter().take(promote).copied().collect()
                 } else {
                     crate::toolbar_custom::buttons(app, &tab, panel, &cmds, promote)
                 };
@@ -1871,8 +1897,7 @@ pub fn toolbar(app: &mut SolveApp, ui: &mut egui::Ui) {
             ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                 let response = crate::ui_kit::Menu::button(ui, "»", |ui| {
                     for (panel, cmds) in &overflow {
-                        let heading = if guided && *panel == "REFERENCE" { "ui.insert" } else { *panel };
-                        crate::ui_kit::Menu::button(ui, heading, |ui| {
+                        crate::ui_kit::Menu::button(ui, *panel, |ui| {
                             if tab == "SKETCH" && *panel == "CREATE" {
                                 sketch_create_menu(app, ui, cmds, dropdown_width(app, ui, cmds), &mut menu, &mut toggle);
                                 return;
@@ -1885,7 +1910,7 @@ pub fn toolbar(app: &mut SolveApp, ui: &mut egui::Ui) {
                                 let response = crate::ui_kit::command_menu_button(
                                     ui,
                                     c.id,
-                                    dropdown_label(app, c.id, info.label),
+                                    info.label,
                                     info.icon,
                                     &crate::keymap::display_for(app, c.id).unwrap_or_default(),
                                     info.enabled,
@@ -2114,25 +2139,13 @@ fn dropdown_row_id(id: &str) -> egui::Id {
     egui::Id::new(("dropdown_row", id))
 }
 
-fn dropdown_label<'a>(app: &SolveApp, id: &str, label: &'a str) -> &'a str {
-    if app.beginner() {
-        match id {
-            "canvas.insert" => return app.tr("ui.beginner_image"),
-            "sketch.insert_dxf" => return app.tr("cmd.sketch_insert_dxf"),
-            "sketch.insert_svg" => return app.tr("cmd.sketch_insert_svg"),
-            _ => {}
-        }
-    }
-    label
-}
-
 /// How wide a panel drop-down's rows are: the widest label and shortcut, at least 200.
 fn dropdown_width(app: &SolveApp, ui: &egui::Ui, cmds: &[&'static solidcraft_engine::CommandSpec]) -> f32 {
     let t = Tokens::get();
     let font = FontId::proportional(t.font_button);
     cmds.iter()
         .map(|c| {
-            let label = ui.painter().layout_no_wrap(app.tr_label(dropdown_label(app, c.id, c.info(&app.session).label)).to_string(), font.clone(), t.text).size().x;
+            let label = ui.painter().layout_no_wrap(app.tr_label(c.info(&app.session).label).to_string(), font.clone(), t.text).size().x;
             let key = crate::keymap::display_for(app, c.id)
                 .map(|k| ui.painter().layout_no_wrap(k.to_string(), FontId::monospace(t.font_button), t.text).size().x + 24.0)
                 .unwrap_or(0.0);
@@ -2170,7 +2183,7 @@ fn dropdown_row(
     let pr = Rect::from_center_size(pos2(rect.right() - 13.0, rect.center().y), vec2(20.0, 20.0));
     let pin = editable.then(|| ui.interact(pr, ui.id().with(("dropdown_pin", c.id)), Sense::click()));
     let pointer_on = (resp.hovered() || pin.as_ref().is_some_and(|p| p.hovered())) && !egui::DragAndDrop::has_any_payload(ui.ctx());
-    let label = app.tr_label(dropdown_label(app, c.id, info.label)).to_string();
+    let label = app.tr_label(info.label).to_string();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled() && info.enabled, &label));
     crate::scenario::publish_handle(&format!("toolbar:{}", c.id), rect.center());
     crate::scenario::publish_handle(&format!("dropdown:{}", c.id), rect.center());

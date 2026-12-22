@@ -780,6 +780,8 @@ pub(crate) fn follow_view_fov(app: &mut SolveApp) {
 /// itself clamps what the user drags to its own range.
 pub const DEFAULT_BROWSER_WIDTH: f32 = 250.0;
 
+pub(crate) const DEFAULT_DARK: bool = !cfg!(target_arch = "wasm32");
+
 /// The browser's first share of the column it shares with History under it (#7371): the equal
 /// split; the column clamps what the user drags so both cards keep their header and two rows.
 pub const DEFAULT_BROWSER_SHARE: f32 = 0.5;
@@ -1037,7 +1039,7 @@ preference_settings! {
     joint_rotation_fine: f64 = 0.1, PAGE_DESIGN;
     /// `dark`, `light` or `system` (follow the operating system), or a theme file's id: a
     /// built-in one (`gruvbox-dark`, …) or one of `custom_themes` (#2255).
-    theme: String = "dark".into(), PAGE_INTERFACE;
+    theme: String = (if DEFAULT_DARK { "dark" } else { "light" }).into(), PAGE_INTERFACE;
     /// The 3D view's colours: the theme's own, or the Light or Dark theme's whatever the window
     /// uses (#4146).
     viewport_theme: crate::theme::ViewportTheme = crate::theme::ViewportTheme::Theme, PAGE_INTERFACE;
@@ -1052,7 +1054,6 @@ preference_settings! {
     /// reloaded when it changes (#7573). Empty (the default): no file is followed.
     theme_follow: String = String::new(), PAGE_INTERFACE;
     /// Interface language (a registered locale ID).
-    ///language: String = "en".into(), 0;
     language: String = "fr".into(), 0;
     /// Shared workspace composition; system windows and popups retain their purpose.
     layout: crate::shell::LayoutMode = Default::default(), PAGE_INTERFACE;

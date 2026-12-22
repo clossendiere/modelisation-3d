@@ -13,6 +13,7 @@ pub mod access;
 pub mod agent_chat;
 pub mod agent_cursor;
 pub mod ai_connect;
+mod beginner;
 pub mod bidi;
 pub mod bom_panel;
 pub mod browser;
@@ -374,7 +375,7 @@ impl Default for UiState {
             perspective: false,
             auto_ortho_faces: false,
             palette_open: false,
-            dark: true,
+            dark: prefs::DEFAULT_DARK,
             pick_off: Vec::new(),
             pick_bodies: false,
             pick_components: false,
@@ -487,6 +488,7 @@ pub struct SolveApp {
     pub dialog: Option<dialogs::Dialog>,
     /// The Change Parameters window, when open.
     pub params: Option<params_dialog::ParamsDialog>,
+    pub(crate) remark: Option<beginner::Remark>,
     /// The Design Properties window, when open.
     pub design_properties: Option<design_properties::DesignProperties>,
     /// The Bill of Materials window, when open.
@@ -726,6 +728,7 @@ impl SolveApp {
             tool: None,
             dialog: None,
             params: None,
+            remark: None,
             design_properties: None,
             bom: None,
             material_card_review: None,
@@ -929,6 +932,7 @@ impl SolveApp {
     pub fn prefs(&self) -> String {
         json!({
             "dark": self.ui.dark,
+            "fr_light_defaults": cfg!(target_arch = "wasm32"),
             "grid": self.ui.show_grid,
             "navigation_bar": self.ui.show_navigation_bar,
             "perspective": self.ui.perspective,
@@ -1031,6 +1035,10 @@ impl SolveApp {
         // Saved before the theme was a preference: the Dark/Light flag says which.
         if v.get("preferences").and_then(|p| p.get("theme")).is_none() {
             self.preferences.theme = if self.ui.dark { "dark" } else { "light" }.into();
+        }
+        // Migrate old web defaults once, preserving later changes and all unrelated settings.
+        if cfg!(target_arch = "wasm32") {
+            beginner::web_defaults(self, flag("fr_light_defaults").unwrap_or(false));
         }
         if let Some(g) = flag("ground_shadow") {
             self.ui.ground_shadow = g;
@@ -2714,6 +2722,7 @@ impl SolveApp {
         self.resolve_fit(ui.ctx());
         params_dialog::show(self, ui.ctx());
         design_properties::show(self, ui.ctx());
+        beginner::show_remark(self, ui.ctx());
         bom_panel::show(self, ui.ctx());
         material_card_review::show(self, ui.ctx());
         recovery_ui::show(self, ui.ctx());

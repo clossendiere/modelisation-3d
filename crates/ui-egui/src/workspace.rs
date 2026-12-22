@@ -664,8 +664,8 @@ pub(crate) fn beginner_allows(tab: &str, panel: &str, id: &str) -> bool {
     match (tab, panel) {
         ("MODEL", "SKETCH") => id == "sketch.create",
         ("MODEL", "FINISH EDITING") => id == "component.finish_edit",
-        ("SKETCH", "CONFIGURE") => false,
-        ("SKETCH", "REFERENCE") => matches!(id, "sketch.insert_dxf" | "sketch.insert_svg" | "canvas.insert"),
+        // Insert is available directly on the top row, even before drawing.
+        ("SKETCH", "CONFIGURE" | "REFERENCE") => false,
         ("SKETCH", _) => id != "sketch.infinite",
         _ => false,
     }

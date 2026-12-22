@@ -2,37 +2,61 @@
   "de": {
     "ui.beginner_axis": "Achslinie",
     "ui.beginner_construction": "Konstruktionslinie",
-    "ui.beginner_image": "Bild einfügen",
-    "ui.beginner_normal": "Volllinie"
+    "ui.beginner_edit_image": "Bild bearbeiten",
+    "ui.beginner_empty_layers": "Noch keine Skizzen oder Bilder",
+    "ui.beginner_image": "Bild",
+    "ui.beginner_layers": "Ebenen",
+    "ui.beginner_normal": "Volllinie",
+    "ui.beginner_remark": "Notiz"
   },
   "en": {
     "ui.beginner_axis": "Axis line",
     "ui.beginner_construction": "Construction line",
-    "ui.beginner_image": "Insert an image",
-    "ui.beginner_normal": "Continuous line"
+    "ui.beginner_edit_image": "Edit image",
+    "ui.beginner_empty_layers": "No sketches or images yet",
+    "ui.beginner_image": "Image",
+    "ui.beginner_layers": "Layers",
+    "ui.beginner_normal": "Continuous line",
+    "ui.beginner_remark": "Note"
   },
   "fr": {
     "ui.beginner_axis": "Trait d’axe",
     "ui.beginner_construction": "Trait de construction",
-    "ui.beginner_image": "Insérer une image",
-    "ui.beginner_normal": "Ligne continu"
+    "ui.beginner_edit_image": "Modifier l’image",
+    "ui.beginner_empty_layers": "Aucune esquisse ni image pour le moment",
+    "ui.beginner_image": "Image",
+    "ui.beginner_layers": "Calques",
+    "ui.beginner_normal": "Ligne continu",
+    "ui.beginner_remark": "Remarque"
   },
   "ja": {
     "ui.beginner_axis": "軸線",
     "ui.beginner_construction": "補助線",
-    "ui.beginner_image": "画像を挿入",
-    "ui.beginner_normal": "実線"
+    "ui.beginner_edit_image": "画像を編集",
+    "ui.beginner_empty_layers": "スケッチや画像はまだありません",
+    "ui.beginner_image": "画像",
+    "ui.beginner_layers": "レイヤー",
+    "ui.beginner_normal": "実線",
+    "ui.beginner_remark": "注記"
   },
   "ko": {
     "ui.beginner_axis": "축선",
     "ui.beginner_construction": "보조선",
-    "ui.beginner_image": "이미지 삽입",
-    "ui.beginner_normal": "실선"
+    "ui.beginner_edit_image": "이미지 편집",
+    "ui.beginner_empty_layers": "아직 스케치나 이미지가 없습니다",
+    "ui.beginner_image": "이미지",
+    "ui.beginner_layers": "레이어",
+    "ui.beginner_normal": "실선",
+    "ui.beginner_remark": "메모"
   },
   "zh": {
     "ui.beginner_axis": "轴线",
     "ui.beginner_construction": "构造线",
-    "ui.beginner_image": "插入图像",
-    "ui.beginner_normal": "实线"
+    "ui.beginner_edit_image": "编辑图像",
+    "ui.beginner_empty_layers": "暂无草图或图像",
+    "ui.beginner_image": "图像",
+    "ui.beginner_layers": "图层",
+    "ui.beginner_normal": "实线",
+    "ui.beginner_remark": "备注"
   }
 }

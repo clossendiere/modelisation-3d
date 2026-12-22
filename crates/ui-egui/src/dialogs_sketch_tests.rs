@@ -515,7 +515,12 @@ fn beginner_ribbon_and_xy_sketch() {
     h.app.level = crate::workspace::PedagogicalLevel::Beginner;
     h.call("ui.view", json!({"view":"iso"}));
     h.settle();
-    assert_eq!(crate::workspace::visible_tabs(&h.app), ["MODEL"]);
+    for tab in ["MODEL", "SURFACE", "ASSEMBLE", "INSPECT", "ANNOTATE", "MANAGE", "VIEW", "SHEET METAL", "WELDMENTS"] {
+        assert!(scenario::handle_at(&format!("tab:{tab}")).is_none(), "{tab}");
+    }
+    for tab in ["INSERT", "MEASURE", "LAYERS"] {
+        assert!(scenario::handle_at(&format!("tab:{tab}")).is_some(), "{tab}");
+    }
     for id in ["solid.extrude", "solid.revolve", "sketch.edit", "parameters.change", "config.table"] {
         assert!(scenario::handle_at(&format!("button:{id}")).is_none(), "{id}");
     }
@@ -537,12 +542,12 @@ fn beginner_ribbon_and_xy_sketch() {
     assert!(scenario::handle_at("dialog:Line Type:infinite").is_none());
     assert!(scenario::rect_of("sketch_palette:look_at").is_none());
     assert!(scenario::rect_of("sketch_palette:slice").is_none());
-    h.step(&json!({"click":{"handle":"collapsed:SKETCH:REFERENCE"}})).unwrap();
+    h.step(&json!({"click":{"handle":"tab:INSERT"}})).unwrap();
     h.settle();
-    for id in ["sketch.insert_dxf", "sketch.insert_svg", "canvas.insert"] {
+    for id in ["sketch.insert_dxf", "sketch.insert_svg", "canvas.insert", "canvas.edit", "beginner.remark"] {
         assert!(scenario::handle_at(&format!("toolbar:{id}")).is_some(), "{id}");
     }
-    for id in ["sketch.project", "sketch.intersect", "sketch.include_3d"] {
+    for id in ["sketch.project", "sketch.intersect", "sketch.include_3d", "canvas.decal"] {
         assert!(scenario::handle_at(&format!("toolbar:{id}")).is_none(), "{id}");
     }
     h.step(&json!({"key":"Escape"})).unwrap();
