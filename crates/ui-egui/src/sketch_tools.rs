@@ -341,8 +341,10 @@ pub fn start_hook(app: &mut SolveApp, id: &str) -> bool {
     }
     if id == "canvas.edit" {
         // The browser's canvas panel (one panel for canvases).
-        if let Some(first) = app.session.doc.canvases.first().map(|c| c.id) {
-            app.tree.canvas_panel = Some(crate::browser::CanvasPanel::new(app, first, false));
+        let images = &app.session.doc.canvases;
+        let selected = app.tree.picked_canvases.first().and_then(|id| images.iter().find(|c| c.id == *id));
+        if let Some(image) = selected.filter(|_| app.beginner()).or_else(|| images.first()) {
+            app.tree.canvas_panel = Some(crate::browser::CanvasPanel::new(app, image.id, false));
         }
         return false;
     }

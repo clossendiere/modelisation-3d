@@ -427,6 +427,8 @@ pub fn press(app: &mut SolveApp, key: &str, repeat: bool) {
         app.start("sketch.create");
         if let Some(d) = app.dialog.as_mut().filter(|d| matches!(d.kind, crate::dialogs::Kind::Sketch)) {
             d.then_start = Some(then);
+        } else if app.session.active_sketch.is_some() {
+            app.start(then);
         }
     }
 }
