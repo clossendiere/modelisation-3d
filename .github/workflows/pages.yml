@@ -1,31 +1,31 @@
-# Publication complete du site SolidCraft sur GitHub Pages.
-#
-# Ce workflow reconstruit :
-# - la documentation mdBook et ses illustrations ;
-# - l'application web Rust / WebAssembly ;
-# - les fichiers du depot Flatpak.
-#
-# Les modifications de docs/book/ sont gerees separement
-# par le workflow rapide mdbook.yml.
-#
-# Configuration requise :
-# Settings > Pages > Source = GitHub Actions
-
+# Publication commune: compilation uniquement si les sources de l'application ont change.
+# mdbook.yml appelle ce workflow pour les changements documentaires.
 name: Pages
 
 on:
   push:
     branches: [main]
     paths:
-      - "apps/solidcraft-web/**"
+      - "apps/**"
       - "crates/**"
       - "assets/**"
+      - "vendor/**"
+      - "xtask/**"
+      - "tools/**"
+      - "scripts/**"
+      - "packaging/**"
+      - ".cargo/**"
+      - ".config/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "xtask/**"
-      - "packaging/flatpak-site.sh"
+      - "rust-toolchain*"
+      - "ATTRIBUTION.md"
+      - "THIRD-PARTY-LICENSES.txt"
+      - "LICENSE-*"
+      - "NOTICE"
+      - "README.md"
+      - "attribution/**"
       - ".github/workflows/pages.yml"
-
   workflow_dispatch:
     inputs:
       release_tag:
@@ -33,14 +33,24 @@ on:
         type: string
         required: false
         default: ""
+      force_rebuild:
+        description: "Forcer une nouvelle compilation WebAssembly"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        default: ""
+      force_rebuild:
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
-# Evite deux publications simultanees.
-# Ce groupe doit aussi etre utilise dans mdbook.yml.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -49,57 +59,135 @@ env:
   CARGO_TERM_COLOR: always
   MDBOOK_VERSION: v0.5.4
   TRUNK_VERSION: v0.21.14
+  SNAPSHOT_REF: refs/heads/pages-web-dist
 
 jobs:
   build:
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
     steps:
       - name: Recuperer les sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v4
+        with:
+          # La file d'attente Pages peut remplacer une publication en attente.
+          # Toujours prendre le dernier main pour ne jamais perdre une mise a jour.
+          ref: main
+
+      - name: Identifier et recuperer l'application compilee
+        id: snapshot
+        env:
+          FORCE_REBUILD: ${{ inputs.force_rebuild || false }}
+        run: |
+          set -euo pipefail
+          KEY=$(git ls-tree -r HEAD -- 'apps' 'crates' 'assets' 'vendor' 'xtask' 'tools' 'scripts' 'packaging' '.cargo' '.config' 'Cargo.toml' 'Cargo.lock' 'rust-toolchain*' 'ATTRIBUTION.md' 'THIRD-PARTY-LICENSES.txt' 'LICENSE-*' 'NOTICE' 'README.md' 'attribution' '.github/workflows/pages.yml' | sha256sum | cut -d' ' -f1)
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          set +e
+          git ls-remote --exit-code origin "$SNAPSHOT_REF" > /tmp/pages-snapshot-ref
+          result=$?
+          set -e
+          case "$result" in
+            0)
+              git fetch --depth=1 origin "$SNAPSHOT_REF"
+              PREVIOUS=$(git rev-parse FETCH_HEAD)
+              echo "previous=$PREVIOUS" >> "$GITHUB_OUTPUT"
+              if [ "$FORCE_REBUILD" != true ] && [ "$(git show "$PREVIOUS:source-key")" = "$KEY" ]; then
+                mkdir -p "$RUNNER_TEMP/web-snapshot" dist/web
+                git archive "$PREVIOUS" | tar -xf - -C "$RUNNER_TEMP/web-snapshot"
+                (
+                  cd "$RUNNER_TEMP/web-snapshot"
+                  cat web.tar.gz.part-* > web.tar.gz
+                  sha256sum -c SHA256SUMS
+                )
+                tar -xzf "$RUNNER_TEMP/web-snapshot/web.tar.gz" -C dist/web
+                test -s dist/web/index.html
+                test -n "$(find dist/web -name '*.wasm' -type f -print -quit)"
+                echo "rebuild=false" >> "$GITHUB_OUTPUT"
+                echo "Application identique : aucune compilation Rust." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              ;;
+            2) echo "Premiere publication : creation de la sauvegarde durable." ;;
+            *) echo "Impossible de consulter la branche de sauvegarde" >&2; exit "$result" ;;
+          esac
+          echo "rebuild=true" >> "$GITHUB_OUTPUT"
 
       - name: Installer Rust et WebAssembly
+        if: steps.snapshot.outputs.rebuild == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
       - name: Cache Rust
+        if: steps.snapshot.outputs.rebuild == 'true'
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
 
-      - name: Installer mdBook et Trunk
+      - name: Installer mdBook
         run: |
           mkdir -p "$HOME/.local/bin"
-
-          curl -fsSL \
-            "https://github.com/rust-lang/mdBook/releases/download/${MDBOOK_VERSION}/mdbook-${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar -xz -C "$HOME/.local/bin"
-
-          curl -fsSL \
-            "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar -xz -C "$HOME/.local/bin"
-
+          curl -fsSL "https://github.com/rust-lang/mdBook/releases/download/${MDBOOK_VERSION}/mdbook-${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Installer le pilote Vulkan logiciel
-        # Necessaire pour generer les images du manuel.
+      - name: Installer Trunk
+        if: steps.snapshot.outputs.rebuild == 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            --no-install-recommends \
-            mesa-vulkan-drivers libvulkan1
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$HOME/.local/bin"
 
-      - name: Construire la documentation complete
+      - name: Configurer GitHub Pages
+        uses: actions/configure-pages@v5
+        id: pages
+
+      - name: Construire uniquement la documentation mdBook
         env:
-          SOLIDCRAFT_GPU: software
-        run: cargo xtask book
+          MDBOOK_OUTPUT__HTML__SITE_URL: "${{ steps.pages.outputs.base_path }}/"
+        run: |
+          mdbook build docs/book
+          test -s target/book/index.html
 
       - name: Compiler l'application SolidCraft Web
+        if: steps.snapshot.outputs.rebuild == 'true'
         working-directory: apps/solidcraft-web
         run: trunk build --release --public-url ./
 
-      - name: Conserver l'application web compilee
+      - name: Tester l'application web hors ligne
+        if: steps.snapshot.outputs.rebuild == 'true'
+        continue-on-error: true
+        run: cargo xtask web-offline-test --site dist/web
+
+      - name: Conserver l'application compilee (sauvegarde durable)
+        if: steps.snapshot.outputs.rebuild == 'true'
+        env:
+          SOURCE_KEY: ${{ steps.snapshot.outputs.key }}
+          PREVIOUS: ${{ steps.snapshot.outputs.previous }}
+        run: |
+          set -euo pipefail
+          test -s dist/web/index.html
+          test -n "$(find dist/web -name '*.wasm' -type f -print -quit)"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/pages-snapshot-index"
+          DIR=$(mktemp -d)
+          tar -czf "$DIR/web.tar.gz" -C dist/web .
+          (
+            cd "$DIR"
+            sha256sum web.tar.gz > SHA256SUMS
+            split -b 45m -d -a 3 web.tar.gz web.tar.gz.part-
+            rm web.tar.gz
+            printf '%s\n' "$SOURCE_KEY" > source-key
+          )
+          for file in "$DIR"/*; do
+            blob=$(git hash-object -w "$file")
+            git update-index --add --cacheinfo "100644,$blob,${file##*/}"
+          done
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          parents=()
+          if [ -n "$PREVIOUS" ]; then parents=(-p "$PREVIOUS"); fi
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m "Sauvegarde WebAssembly $(git rev-parse --short HEAD)")
+          git push origin "$commit:$SNAPSHOT_REF"
+          echo "Sauvegarde durable actualisee." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Conserver aussi l'artefact de compilation
+        if: steps.snapshot.outputs.rebuild == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: solidcraft-web-dist
@@ -107,70 +195,53 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Tester l'application web hors ligne
-        continue-on-error: true
-        run: cargo xtask web-offline-test --site dist/web
-
-      - name: Assembler le site complet
+      - name: Assembler le site
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
-          echo "=== Documentation mdBook ==="
+          set -euo pipefail
           mkdir -p site
           cp -a target/book/. site/
-
-          echo "=== Preparation SEO ==="
           bash docs/book/seo.sh site
-
-          echo "=== Application SolidCraft ==="
           cp -a dist/web site/app
+          touch site/.nojekyll
 
-          echo "=== Verification initiale ==="
-          test -f site/index.html
-          test -f site/app/index.html
-
-          echo "=== Taille du site ==="
-          du -sh site/
-
-      - name: Configurer GitHub Pages
-        uses: actions/configure-pages@v5
-        id: pages
-
-      - name: Installer les outils Flatpak
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            --no-install-recommends \
-            flatpak ostree
-
-      - name: Integrer le depot Flatpak publie
+      - name: Rechercher une release Flatpak publiee
+        id: flatpak
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || '' }}
+          REQUESTED_TAG: ${{ inputs.release_tag || '' }}
+        run: |
+          set -euo pipefail
+          tag="$REQUESTED_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // empty')
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Installer les outils Flatpak
+        if: steps.flatpak.outputs.tag != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak ostree
+
+      - name: Integrer le depot Flatpak publie
+        if: steps.flatpak.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.flatpak.outputs.tag }}
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: bash packaging/flatpak-site.sh site
 
       - name: Verifier le site avant publication
         run: |
-          echo "=== Documentation ==="
-          test -f site/index.html
-          echo "OK : documentation presente"
-
-          echo "=== Application ==="
-          test -f site/app/index.html
-          echo "OK : application presente"
-
-          echo "=== WebAssembly ==="
-          WASM=$(find site/app -type f \
-            -name "*.wasm" -print -quit)
-
-          if [ -z "$WASM" ]; then
-            echo "ERREUR : fichier WebAssembly absent"
-            exit 1
-          fi
-
-          echo "OK : $WASM"
-
-          echo "=== Taille totale ==="
-          du -sh site/
+          set -euo pipefail
+          test -s site/index.html
+          test -s site/app/index.html
+          test -n "$(find site/app -name '*.wasm' -type f -print -quit)"
+          test -f site/.nojekyll
+          diff -qr dist/web site/app
+          du -sh site/ site/app/
 
       - name: Preparer l'archive GitHub Pages
         uses: actions/upload-pages-artifact@v3
@@ -180,11 +251,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-
     steps:
       - name: Publier sur GitHub Pages
         id: deployment

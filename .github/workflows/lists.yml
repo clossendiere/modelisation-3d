@@ -7,6 +7,9 @@ name: Lists
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/book/**'
+      - '.github/workflows/mdbook.yml'
 
 permissions:
   contents: read
